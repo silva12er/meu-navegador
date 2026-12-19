@@ -24,7 +24,7 @@ class MainActivity : Activity() {
 
     private lateinit var web: WebView
     private lateinit var urlBar: EditText
-    private lateinit var progress: ProgressBar
+    private lateinit var loadingBar: ProgressBar
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,7 +52,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             hint = "Pesquise ou digite o endereço"
             imeOptions = EditorInfo.IME_ACTION_GO
-            inputType = InputType.TYPE_TEXT_VARIATION_URI
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setOnEditorActionListener { _, actionId, event ->
                 val enter = event != null &&
                     event.keyCode == KeyEvent.KEYCODE_ENTER &&
@@ -75,7 +75,7 @@ class MainActivity : Activity() {
         bar.addView(smallButton("R") { web.reload() })
         bar.addView(smallButton("Ir") { load(urlBar.text.toString()) })
 
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        loadingBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = View.GONE
         }
@@ -90,15 +90,15 @@ class MainActivity : Activity() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress.progress = newProgress
-                    progress.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
+                    loadingBar.progress = newProgress
+                    loadingBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
                 }
             }
         }
 
         root.addView(bar)
         root.addView(
-            progress,
+            loadingBar,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(3))
         )
         root.addView(
