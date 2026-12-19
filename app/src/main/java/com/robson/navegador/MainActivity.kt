@@ -1,6 +1,7 @@
 package com.robson.navegador
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -17,14 +18,20 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 
 class MainActivity : Activity() {
 
-    private lateinit var web: WebView
+    private val allTabs = mutableListOf<WebView>()
+    private var currentIndex = -1
+    private val web: WebView get() = allTabs[currentIndex]
+
     private lateinit var urlBar: EditText
     private lateinit var loadingBar: ProgressBar
+    private lateinit var webHolder: FrameLayout
+    private lateinit var tabsButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +73,8 @@ class MainActivity : Activity() {
             }
         }
 
+        tabsButton = smallButton("[1]") { showTabsDialog() }
+
         bar.addView(smallButton("<") { if (web.canGoBack()) web.goBack() })
         bar.addView(smallButton(">") { if (web.canGoForward()) web.goForward() })
         bar.addView(
@@ -74,27 +83,14 @@ class MainActivity : Activity() {
         )
         bar.addView(smallButton("R") { web.reload() })
         bar.addView(smallButton("Ir") { load(urlBar.text.toString()) })
+        bar.addView(tabsButton)
 
         loadingBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = View.GONE
         }
 
-        web = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                    if (url != null) urlBar.setText(url)
-                }
-            }
-            webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    loadingBar.progress = newProgress
-                    loadingBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
-                }
-            }
-        }
+        webHolder = FrameLayout(this)
 
         root.addView(bar)
         root.addView(
@@ -102,12 +98,86 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(3))
         )
         root.addView(
-            web,
+            webHolder,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         )
         setContentView(root)
 
-        load("https://www.google.com")
+        newTab()
+    }
+
+    private fun createWebView(): WebView {
+        return WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    if (url != null && view === allTabs.getOrNull(currentIndex)) {
+                        urlBar.setText(url)
+                    }
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    if (view !== allTabs.getOrNull(currentIndex)) return
+                    loadingBar.progress = newProgress
+                    loadingBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
+                }
+            }
+        }
+    }
+
+    private fun newTab(input: String? = null) {
+        val wv = createWebView()
+        allTabs.add(wv)
+        switchTo(allTabs.size - 1)
+        load(input ?: "https://www.google.com")
+    }
+
+    private fun switchTo(index: Int) {
+        currentIndex = index
+        webHolder.removeAllViews()
+        webHolder.addView(
+            allTabs[index],
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        urlBar.setText(allTabs[index].url ?: "")
+        loadingBar.visibility = View.GONE
+        tabsButton.text = "[" + allTabs.size + "]"
+    }
+
+    private fun closeCurrentTab() {
+        if (allTabs.size == 1) {
+            load("https://www.google.com")
+            return
+        }
+        val old = allTabs.removeAt(currentIndex)
+        webHolder.removeAllViews()
+        old.destroy()
+        switchTo(minOf(currentIndex, allTabs.size - 1))
+    }
+
+    private fun showTabsDialog() {
+        val names = allTabs.mapIndexed { i, t ->
+            val title = t.title
+            val name = if (!title.isNullOrBlank()) title else (t.url ?: "Nova aba")
+            val mark = if (i == currentIndex) "● " else ""
+            mark + (i + 1) + ". " + name
+        }
+        val items = (names + listOf("+ Nova aba", "x Fechar aba atual")).toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Abas")
+            .setItems(items) { _, which ->
+                when {
+                    which < allTabs.size -> switchTo(which)
+                    which == allTabs.size -> newTab()
+                    else -> closeCurrentTab()
+                }
+            }
+            .show()
     }
 
     private fun load(input: String) {
@@ -126,6 +196,10 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (web.canGoBack()) web.goBack() else super.onBackPressed()
+        when {
+            web.canGoBack() -> web.goBack()
+            allTabs.size > 1 -> closeCurrentTab()
+            else -> super.onBackPressed()
+        }
     }
 }
